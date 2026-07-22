@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<title>Conference Room</title>
+
+<link rel="stylesheet" href="css/style.css">
+</head>
+
+<body>
+
+<header class="meeting-header">
+
+<div>
+
+<h2>🎥 Conference App</h2>
+
+<div id="meetingTitle"></div>
+
+</div>
+
+<div>
+
+<div>
+
+Room:
+<span id="roomId"></span>
+
+</div>
+
+<div>
+
+Host:
+<span id="hostNameDisplay"></span>
+
+</div>
+
+<div>
+
+Type:
+<span id="meetingTypeDisplay"></span>
+
+</div>
+
+</div>
+
+</header>
+
+<div class="meeting-container">
+
+    <div class="video-section">
+
+        <div id="videoGrid" class="video-grid">
+
+            <!-- Local Video -->
+            <div class="video-card">
+
+                <video
+                    id="localVideo"
+                    autoplay
+                    playsinline
+                    muted>
+                </video>
+
+                <div class="user-name">
+                    You
+                </div>
+
+            </div>
+
+            <!-- Remote videos will be added here -->
+
+        </div>
+
+    </div>
+
+</div>
+
+<div class="chat-section">
+
+<h3>Participants</h3>
+
+<ul id="participants"></ul>
+
+<hr>
+<h3>Chat</h3>
+
+<div id="messages"></div>
+
+<div class="chat-input">
+
+<input
+id="messageInput"
+type="text"
+placeholder="Type a message...">
+
+<button id="sendBtn">
+
+Send
+
+</button>
+
+</div>
+
+</div>
+
+</div>
+
+<div class="controls">
+
+<button id="micBtn">
+
+🎤 Mute
+
+</button>
+
+<button id="cameraBtn">
+
+📹 Camera
+
+</button>
+
+<button id="screenBtn">
+
+🖥️ Share Screen
+
+</button>
+
+<button id="leaveBtn">
+
+🚪 Leave
+
+</button>
+
+</div>
+
+<script src="/socket.io/socket.io.js"></script>
+<script src="js/socket.js"></script>
+<script src="js/video.js"></script>
+<script src="js/chat.js"></script>
+<script src="js/room.js"></script>
+
+</body>
+</html>
