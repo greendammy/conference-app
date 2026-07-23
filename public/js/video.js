@@ -29,6 +29,7 @@ async function startCamera() {
         });
 
         localVideo.srcObject = localStream;
+        window.localStream = localStream;
 
         console.log("✅ Camera Started");
 
@@ -77,9 +78,15 @@ function createPeerConnection() {
 
     peerConnection.ontrack = (event) => {
 
-        addRemoteVideo(event.streams[0]);
+    addRemoteVideo(
 
-    };
+        event.streams[0],
+
+        event.streams[0].id
+
+    );
+
+};
 
     console.log("✅ Peer Connection Created");
 
@@ -89,13 +96,16 @@ function createPeerConnection() {
 // Add Remote Video
 // ======================================
 
-function addRemoteVideo(stream) {
+function addRemoteVideo(stream, id) {
+
+    // Prevent duplicate videos
+    if (document.getElementById(id)) return;
 
     const grid = document.getElementById("videoGrid");
 
     const card = document.createElement("div");
-
     card.className = "video-card";
+    card.id = id;
 
     const video = document.createElement("video");
 
@@ -103,7 +113,12 @@ function addRemoteVideo(stream) {
     video.playsInline = true;
     video.srcObject = stream;
 
+    const name = document.createElement("div");
+    name.className = "user-name";
+    name.innerText = "Participant";
+
     card.appendChild(video);
+    card.appendChild(name);
 
     grid.appendChild(card);
 
