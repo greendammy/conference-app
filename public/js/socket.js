@@ -1,4 +1,4 @@
-const socket = io("http://localhost:3000");
+const socket = io();
 
 // Someone joined the room
 socket.on("user-joined", async (userId) => {
