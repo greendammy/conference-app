@@ -1,45 +1,104 @@
-const params=new URLSearchParams(window.location.search);
+// ==========================================
+// Conference App V2
+// room.js
+// ==========================================
 
-const roomId=params.get("room");
-
-const host=params.get("host");
-
-const meeting=params.get("meeting");
-
-const type=params.get("type");
-// Join the Socket.io room
-socket.emit("join-room", roomId, host);
-
-document.getElementById("roomId").textContent=roomId;
-
-document.getElementById("meetingTitle").textContent=meeting;
-
-document.getElementById("hostNameDisplay").textContent=host;
-
-document.getElementById("meetingTypeDisplay").textContent=type;
+// URL Parameters
 
 
-document.getElementById("leaveBtn").onclick = function () {
+// ==========================================
+// Meeting Details
+// ==========================================
 
-    window.location = "/";
+document.getElementById("roomId").textContent = roomId || "";
 
-};
+document.getElementById("meetingTitle").textContent =
+meeting || "Conference Meeting";
 
-// Show participants
+document.getElementById("hostNameDisplay").textContent =
+host || "Unknown";
+
+document.getElementById("meetingTypeDisplay").textContent =
+type || "Live Video";
+
+// ==========================================
+// Join Room
+// ==========================================
+
+socket.emit("join-room", {
+
+    roomId: roomId,
+
+    userName: host
+
+});
+
+// ==========================================
+// Participants
+// ==========================================
+
 socket.on("participants", (users) => {
 
     const list = document.getElementById("participants");
 
     list.innerHTML = "";
 
-    users.forEach((user) => {
+    users.forEach(user => {
 
         const li = document.createElement("li");
 
-        li.textContent = user.name;
+        if (user.name === host) {
+
+            li.innerHTML = "👑 " + user.name;
+
+        } else {
+
+            li.innerHTML = "👤 " + user.name;
+
+        }
 
         list.appendChild(li);
 
     });
 
 });
+
+// ==========================================
+// User Joined
+// ==========================================
+
+socket.on("user-joined", (user) => {
+
+    console.log(user.name + " joined");
+
+});
+
+// ==========================================
+// User Left
+// ==========================================
+
+socket.on("user-left", (id) => {
+
+    console.log(id + " left");
+
+});
+
+// ==========================================
+// Leave Meeting
+// ==========================================
+
+document.getElementById("leaveBtn").onclick = () => {
+
+    if (confirm("Leave meeting?")) {
+
+        window.location.href = "/";
+
+    }
+
+};
+
+// ==========================================
+// Ready
+// ==========================================
+
+console.log("Room Ready");

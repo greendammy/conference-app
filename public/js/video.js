@@ -1,74 +1,129 @@
-// ======================================
-// WebRTC Video Manager
-// ======================================
+// =========================================
+// Conference App V2
+// Multi-Participant WebRTC
+// Part 1
+// =========================================
 
-let localStream;
-let peerConnection;
+// URL Parameters
+const params = new URLSearchParams(window.location.search);
+
+const roomId = params.get("room");
+const host = params.get("host");
+const meeting = params.get("meeting");
+const type = params.get("type");
+const userName = host;
+
+// Socket.IO
+// socket comes from socket.js
+
+// =========================================
+// Variables
+// =========================================
+
+let localStream = null;
+
+// Store ALL peer connections
+const peerConnections = {};
+
+// Store ALL remote streams
+const remoteStreams = {};
+
+// STUN Server
+const configuration = {
+
+    iceServers: [
+
+        {
+
+            urls: "stun:stun.l.google.com:19302"
+
+        }
+
+    ]
+
+};
+
+// =========================================
+// HTML
+// =========================================
+
+const videoGrid = document.getElementById("videoGrid");
 
 const localVideo = document.getElementById("localVideo");
 
-const servers = {
-    iceServers: [
-        {
-            urls: "stun:stun.l.google.com:19302"
-        }
-    ]
-};
+// =========================================
+// Join Room
+// =========================================
 
-// ======================================
+socket.emit("join-room", {
+
+    roomId: roomId,
+
+    userName: userName
+
+});
+
+// =========================================
 // Start Camera
-// ======================================
+// =========================================
 
 async function startCamera() {
 
     try {
 
         localStream = await navigator.mediaDevices.getUserMedia({
+
             video: true,
+
             audio: true
+
         });
 
         localVideo.srcObject = localStream;
-        window.localStream = localStream;
 
-        console.log("✅ Camera Started");
+        console.log("Camera Started");
 
-        createPeerConnection();
+    }
 
-    } catch (err) {
+    catch(err){
 
         console.error(err);
+
+        alert("Camera or microphone blocked.");
 
     }
 
 }
 
-// ======================================
+// =========================================
 // Create Peer Connection
-// ======================================
+// =========================================
 
-function createPeerConnection() {
+function createPeerConnection(socketId){
 
-    peerConnection = new RTCPeerConnection(servers);
+    const peer = new RTCPeerConnection(configuration);
 
-    if (localStream) {
+    peerConnections[socketId]=peer;
 
-        localStream.getTracks().forEach(track => {
+    // Add Local Tracks
 
-            peerConnection.addTrack(track, localStream);
+    localStream.getTracks().forEach(track=>{
 
-        });
+        peer.addTrack(track,localStream);
 
-    }
+    });
 
-    peerConnection.onicecandidate = (event) => {
+    // ICE
 
-        if (event.candidate) {
+    peer.onicecandidate=(event)=>{
 
-            socket.emit("ice-candidate", {
+        if(event.candidate){
 
-                room: roomId,
-                candidate: event.candidate
+            socket.emit("ice-candidate",{
+
+                target:socketId,
+
+                candidate:event.candidate
 
             });
 
@@ -76,160 +131,457 @@ function createPeerConnection() {
 
     };
 
-    peerConnection.ontrack = (event) => {
+    // Remote Stream
 
-    addRemoteVideo(
+    peer.ontrack=(event)=>{
 
-        event.streams[0],
+        addRemoteVideo(
 
-        event.streams[0].id
+            socketId,
+
+            event.streams[0]
+
+        );
+
+    };
+
+    peer.onconnectionstatechange=()=>{
+
+        console.log(
+
+            socketId,
+
+            peer.connectionState
+
+        );
+
+    };
+
+    return peer;
+
+}
+
+// =========================================
+// Add Remote Video
+// =========================================
+
+function addRemoteVideo(id,stream){
+
+    if(remoteStreams[id]) return;
+
+    remoteStreams[id]=stream;
+
+    const card=document.createElement("div");
+
+    card.className="video-card";
+
+    card.id="video-"+id;
+
+    const video=document.createElement("video");
+
+    video.autoplay=true;
+
+    video.playsInline=true;
+
+    video.srcObject=stream;
+
+    const label=document.createElement("div");
+
+    label.className="user-name";
+
+    label.innerHTML="Participant";
+
+    card.appendChild(video);
+
+    card.appendChild(label);
+
+    videoGrid.appendChild(card);
+
+}
+
+// =========================================
+// Remove Remote Video
+// =========================================
+
+function removeRemoteVideo(id){
+
+    delete remoteStreams[id];
+
+    if(peerConnections[id]){
+
+        peerConnections[id].close();
+
+        delete peerConnections[id];
+
+    }
+
+    const card=document.getElementById(
+
+        "video-"+id
 
     );
 
-};
+    if(card){
 
-    console.log("✅ Peer Connection Created");
+        card.remove();
 
-}
-
-// ======================================
-// Add Remote Video
-// ======================================
-
-function addRemoteVideo(stream, id) {
-
-    // Prevent duplicate videos
-    if (document.getElementById(id)) return;
-
-    const grid = document.getElementById("videoGrid");
-
-    const card = document.createElement("div");
-    card.className = "video-card";
-    card.id = id;
-
-    const video = document.createElement("video");
-
-    video.autoplay = true;
-    video.playsInline = true;
-    video.srcObject = stream;
-
-    const name = document.createElement("div");
-    name.className = "user-name";
-    name.innerText = "Participant";
-
-    card.appendChild(video);
-    card.appendChild(name);
-
-    grid.appendChild(card);
+    }
 
 }
 
-// ======================================
-// Create Offer
-// ======================================
+// =========================================
+// Start
+// =========================================
 
-async function createOffer() {
+startCamera();
+// =========================================
+// PART 2
+// Offer • Answer • ICE • Existing Users
+// =========================================
 
-    const offer = await peerConnection.createOffer();
+// Existing users already in room
+socket.on("all-users", async (users) => {
 
-    await peerConnection.setLocalDescription(offer);
+    console.log("Users In Room:", users);
+
+    for (const user of users) {
+
+        if (user.id === socket.id) continue;
+
+        const peer = createPeerConnection(user.id);
+
+        const offer = await peer.createOffer();
+
+        await peer.setLocalDescription(offer);
+
+        socket.emit("offer", {
+
+            target: user.id,
+
+            offer: offer
+
+        });
+
+    }
+
+});
+
+// =========================================
+// New User Joined
+// =========================================
+
+socket.on("user-joined", async (user) => {
+
+    console.log("New User:", user.name);
+
+    if (peerConnections[user.id]) return;
+
+    const peer = createPeerConnection(user.id);
+
+    const offer = await peer.createOffer();
+
+    await peer.setLocalDescription(offer);
 
     socket.emit("offer", {
 
-        room: roomId,
+        target: user.id,
 
         offer: offer
 
     });
 
-    console.log("📤 Offer Sent");
-
-}
-
-// ======================================
-// New User Joined
-// ======================================
-
-socket.on("user-joined", () => {
-
-    console.log("👤 New User Joined");
-
-    createOffer();
-
 });
 
-// ======================================
-// Start Camera
-// ======================================
-
-startCamera();
-
-// ======================================
+// =========================================
 // Receive Offer
-// ======================================
+// =========================================
 
 socket.on("offer", async (data) => {
 
-    console.log("📥 Offer Received");
+    let peer = peerConnections[data.sender];
 
-    if (!peerConnection) {
-        createPeerConnection();
+    if (!peer) {
+
+        peer = createPeerConnection(data.sender);
+
     }
 
-    await peerConnection.setRemoteDescription(
+    await peer.setRemoteDescription(
+
         new RTCSessionDescription(data.offer)
+
     );
 
-    const answer = await peerConnection.createAnswer();
+    const answer = await peer.createAnswer();
 
-    await peerConnection.setLocalDescription(answer);
+    await peer.setLocalDescription(answer);
 
     socket.emit("answer", {
 
-        room: roomId,
+        target: data.sender,
 
         answer: answer
 
     });
 
-    console.log("📤 Answer Sent");
+    console.log("Answer Sent");
 
 });
 
-// ======================================
+// =========================================
 // Receive Answer
-// ======================================
+// =========================================
 
 socket.on("answer", async (data) => {
 
-    console.log("📥 Answer Received");
+    const peer = peerConnections[data.sender];
 
-    await peerConnection.setRemoteDescription(
+    if (!peer) return;
+
+    await peer.setRemoteDescription(
+
         new RTCSessionDescription(data.answer)
+
     );
+
+    console.log("Answer Received");
 
 });
 
-// ======================================
+// =========================================
 // Receive ICE Candidate
-// ======================================
+// =========================================
 
 socket.on("ice-candidate", async (data) => {
 
-    if (!peerConnection) return;
+    const peer = peerConnections[data.sender];
 
-    try {
+    if (!peer) return;
 
-        await peerConnection.addIceCandidate(
-            new RTCIceCandidate(data.candidate)
-        );
+    if (data.candidate) {
 
-        console.log("🧊 ICE Candidate Added");
+        try {
 
-    } catch (err) {
+            await peer.addIceCandidate(
 
-        console.error(err);
+                new RTCIceCandidate(data.candidate)
+
+            );
+
+        }
+
+        catch (err) {
+
+            console.error(err);
+
+        }
 
     }
 
 });
+
+// =========================================
+// User Left
+// =========================================
+
+socket.on("user-left", (id) => {
+
+    console.log("User Left:", id);
+
+    removeRemoteVideo(id);
+
+});
+
+// =========================================
+// PART 3
+// Controls • Screen Share • Cleanup
+// =========================================
+
+// ----------------------------
+// Mute / Unmute
+// ----------------------------
+
+const micBtn = document.getElementById("micBtn");
+
+if (micBtn) {
+
+    micBtn.onclick = () => {
+
+        const audioTrack = localStream.getAudioTracks()[0];
+
+        if (!audioTrack) return;
+
+        audioTrack.enabled = !audioTrack.enabled;
+
+        micBtn.innerHTML = audioTrack.enabled
+            ? "🎤 Mute"
+            : "🔇 Unmute";
+
+    };
+
+}
+
+// ----------------------------
+// Camera On / Off
+// ----------------------------
+
+const cameraBtn = document.getElementById("cameraBtn");
+
+if (cameraBtn) {
+
+    cameraBtn.onclick = () => {
+
+        const videoTrack = localStream.getVideoTracks()[0];
+
+        if (!videoTrack) return;
+
+        videoTrack.enabled = !videoTrack.enabled;
+
+        cameraBtn.innerHTML = videoTrack.enabled
+            ? "📹 Camera"
+            : "🚫 Camera";
+
+    };
+
+}
+
+// ----------------------------
+// Screen Share
+// ----------------------------
+
+const screenBtn = document.getElementById("screenBtn");
+
+if (screenBtn) {
+
+    screenBtn.onclick = async () => {
+
+        try {
+
+            const displayStream =
+                await navigator.mediaDevices.getDisplayMedia({
+
+                    video: true
+
+                });
+
+            const screenTrack =
+                displayStream.getVideoTracks()[0];
+
+            for (const id in peerConnections) {
+
+                const sender =
+                    peerConnections[id]
+                    .getSenders()
+                    .find(s => s.track &&
+                        s.track.kind === "video");
+
+                if (sender) {
+
+                    sender.replaceTrack(screenTrack);
+
+                }
+
+            }
+
+            localVideo.srcObject = displayStream;
+
+            screenTrack.onended = () => {
+
+                const cameraTrack =
+                    localStream.getVideoTracks()[0];
+
+                for (const id in peerConnections) {
+
+                    const sender =
+                        peerConnections[id]
+                        .getSenders()
+                        .find(s => s.track &&
+                            s.track.kind === "video");
+
+                    if (sender) {
+
+                        sender.replaceTrack(cameraTrack);
+
+                    }
+
+                }
+
+                localVideo.srcObject = localStream;
+
+            };
+
+        }
+
+        catch (err) {
+
+            console.error(err);
+
+        }
+
+    };
+
+}
+
+// ----------------------------
+// Leave Meeting
+// ----------------------------
+
+const leaveBtn = document.getElementById("leaveBtn");
+
+if (leaveBtn) {
+
+    leaveBtn.onclick = () => {
+
+        if (localStream) {
+
+            localStream.getTracks().forEach(track => {
+
+                track.stop();
+
+            });
+
+        }
+
+        Object.values(peerConnections).forEach(peer => {
+
+            peer.close();
+
+        });
+
+        socket.disconnect();
+
+        window.location.href = "/";
+
+    };
+
+}
+
+// ----------------------------
+// Cleanup
+// ----------------------------
+
+window.addEventListener("beforeunload", () => {
+
+    if (localStream) {
+
+        localStream.getTracks().forEach(track => {
+
+            track.stop();
+
+        });
+
+    }
+
+    Object.values(peerConnections).forEach(peer => {
+
+        peer.close();
+
+    });
+
+});
+
+// ----------------------------
+// Ready
+// ----------------------------
+
+console.log("✅ Conference App Video Ready");
