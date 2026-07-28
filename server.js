@@ -37,41 +37,39 @@ io.on("connection", (socket) => {
 
     socket.on("join-room", ({ roomId, userName }) => {
 
-        socket.join(roomId);
+    socket.join(roomId);
 
-        socket.roomId = roomId;
-        socket.userName = userName;
+    socket.roomId = roomId;
+    socket.userName = userName;
 
-        if (!rooms[roomId]) {
+    if (!rooms[roomId]) {
+        rooms[roomId] = [];
+    }
 
-            rooms[roomId] = [];
+    // Prevent duplicate joins
+    const exists = rooms[roomId].find(user => user.id === socket.id);
 
-        }
+    if (!exists) {
 
         rooms[roomId].push({
-
             id: socket.id,
             name: userName
-
         });
 
-        // Send all participants to new user
-        socket.emit("all-users", rooms[roomId]);
+    }
 
-        // Notify others
-        socket.to(roomId).emit("user-joined", {
+    socket.emit("all-users", rooms[roomId]);
 
-            id: socket.id,
-            name: userName
-
-        });
-
-        // Update participant list
-        io.to(roomId).emit("participants", rooms[roomId]);
-
-        console.log(userName + " joined " + roomId);
-
+    socket.to(roomId).emit("user-joined", {
+        id: socket.id,
+        name: userName
     });
+
+    io.to(roomId).emit("participants", rooms[roomId]);
+
+    console.log(rooms[roomId]);
+
+});
 
     // ===========================
     // WebRTC Offer

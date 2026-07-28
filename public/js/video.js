@@ -55,13 +55,7 @@ const localVideo = document.getElementById("localVideo");
 // Join Room
 // =========================================
 
-socket.emit("join-room", {
 
-    roomId: roomId,
-
-    userName: userName
-
-});
 
 // =========================================
 // Start Camera
@@ -82,6 +76,14 @@ async function startCamera() {
         localVideo.srcObject = localStream;
 
         console.log("Camera Started");
+
+        socket.emit("join-room", {
+
+    roomId: roomId,
+
+    userName: userName
+
+});
 
     }
 
@@ -107,11 +109,19 @@ function createPeerConnection(socketId){
 
     // Add Local Tracks
 
-    localStream.getTracks().forEach(track=>{
+    if (!localStream) {
 
-        peer.addTrack(track,localStream);
+    console.log("Waiting for camera...");
 
-    });
+    return peer;
+
+}
+
+localStream.getTracks().forEach(track => {
+
+    peer.addTrack(track, localStream);
+
+});
 
     // ICE
 
@@ -133,17 +143,15 @@ function createPeerConnection(socketId){
 
     // Remote Stream
 
-    peer.ontrack=(event)=>{
+    peer.ontrack = (event) => {
 
-        addRemoteVideo(
+    console.log("🎥 ontrack fired for:", socketId);
+    console.log(event.streams);
+    console.log(event.track);
 
-            socketId,
+    addRemoteVideo(socketId, event.streams[0]);
 
-            event.streams[0]
-
-        );
-
-    };
+};
 
     peer.onconnectionstatechange=()=>{
 
@@ -240,29 +248,9 @@ startCamera();
 // =========================================
 
 // Existing users already in room
-socket.on("all-users", async (users) => {
+socket.on("all-users", (users) => {
 
     console.log("Users In Room:", users);
-
-    for (const user of users) {
-
-        if (user.id === socket.id) continue;
-
-        const peer = createPeerConnection(user.id);
-
-        const offer = await peer.createOffer();
-
-        await peer.setLocalDescription(offer);
-
-        socket.emit("offer", {
-
-            target: user.id,
-
-            offer: offer
-
-        });
-
-    }
 
 });
 
@@ -401,160 +389,25 @@ socket.on("user-left", (id) => {
 // Mute / Unmute
 // ----------------------------
 
-const micBtn = document.getElementById("micBtn");
 
-if (micBtn) {
-
-    micBtn.onclick = () => {
-
-        const audioTrack = localStream.getAudioTracks()[0];
-
-        if (!audioTrack) return;
-
-        audioTrack.enabled = !audioTrack.enabled;
-
-        micBtn.innerHTML = audioTrack.enabled
-            ? "🎤 Mute"
-            : "🔇 Unmute";
-
-    };
-
-}
 
 // ----------------------------
 // Camera On / Off
 // ----------------------------
 
-const cameraBtn = document.getElementById("cameraBtn");
 
-if (cameraBtn) {
-
-    cameraBtn.onclick = () => {
-
-        const videoTrack = localStream.getVideoTracks()[0];
-
-        if (!videoTrack) return;
-
-        videoTrack.enabled = !videoTrack.enabled;
-
-        cameraBtn.innerHTML = videoTrack.enabled
-            ? "📹 Camera"
-            : "🚫 Camera";
-
-    };
-
-}
 
 // ----------------------------
 // Screen Share
 // ----------------------------
 
-const screenBtn = document.getElementById("screenBtn");
 
-if (screenBtn) {
-
-    screenBtn.onclick = async () => {
-
-        try {
-
-            const displayStream =
-                await navigator.mediaDevices.getDisplayMedia({
-
-                    video: true
-
-                });
-
-            const screenTrack =
-                displayStream.getVideoTracks()[0];
-
-            for (const id in peerConnections) {
-
-                const sender =
-                    peerConnections[id]
-                    .getSenders()
-                    .find(s => s.track &&
-                        s.track.kind === "video");
-
-                if (sender) {
-
-                    sender.replaceTrack(screenTrack);
-
-                }
-
-            }
-
-            localVideo.srcObject = displayStream;
-
-            screenTrack.onended = () => {
-
-                const cameraTrack =
-                    localStream.getVideoTracks()[0];
-
-                for (const id in peerConnections) {
-
-                    const sender =
-                        peerConnections[id]
-                        .getSenders()
-                        .find(s => s.track &&
-                            s.track.kind === "video");
-
-                    if (sender) {
-
-                        sender.replaceTrack(cameraTrack);
-
-                    }
-
-                }
-
-                localVideo.srcObject = localStream;
-
-            };
-
-        }
-
-        catch (err) {
-
-            console.error(err);
-
-        }
-
-    };
-
-}
 
 // ----------------------------
 // Leave Meeting
 // ----------------------------
 
-const leaveBtn = document.getElementById("leaveBtn");
 
-if (leaveBtn) {
-
-    leaveBtn.onclick = () => {
-
-        if (localStream) {
-
-            localStream.getTracks().forEach(track => {
-
-                track.stop();
-
-            });
-
-        }
-
-        Object.values(peerConnections).forEach(peer => {
-
-            peer.close();
-
-        });
-
-        socket.disconnect();
-
-        window.location.href = "/";
-
-    };
-
-}
 
 // ----------------------------
 // Cleanup
