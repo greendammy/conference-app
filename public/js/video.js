@@ -81,7 +81,7 @@ async function startCamera() {
 
     roomId: roomId,
 
-    userName: userName
+    userName: host
 
 });
 
